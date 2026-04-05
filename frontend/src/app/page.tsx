@@ -12,6 +12,7 @@ import { ReportModal } from "@/components/ReportModal";
 import { TranscriptView } from "@/components/TranscriptView";
 import { useRecorder } from "@/hooks/useRecorder";
 import { useSession } from "@/hooks/useSession";
+import { useTTS } from "@/hooks/useTTS";
 import { fetchHistory } from "@/lib/api";
 import { Domain, HistoryItem, ReportOutputFormat } from "@/lib/types";
 import { AppUser, loadUserFromStorage } from "@/lib/user";
@@ -47,6 +48,8 @@ export default function HomePage() {
     startRecording,
     stopRecording,
   } = useRecorder();
+  
+  const { playTTS, isPlaying: isTTSPlaying, isSynthesizing: isTTSSynthesizing } = useTTS();
 
   const {
     session,
@@ -81,6 +84,13 @@ export default function HomePage() {
 
     void loadHistory();
   }, [user.id]);
+  
+  useEffect(() => {
+    if (session?.next_question && !isTranscribing) {
+       // Autoplay next_question when session updates and transcription is done
+       playTTS(session.next_question, session.detected_language);
+    }
+  }, [session?.next_question, session?.detected_language, isTranscribing, playTTS]);
 
   const handleRecordAction = async () => {
     if (!isRecording) {
@@ -231,6 +241,13 @@ export default function HomePage() {
             missingFields={session?.missing_fields ?? []}
             nextQuestion={session?.next_question ?? ""}
             loading={loading}
+            isSynthesizing={isTTSSynthesizing}
+            isPlaying={isTTSPlaying}
+            onReplayAudio={() => {
+              if (session?.next_question) {
+                playTTS(session.next_question, session.detected_language);
+              }
+            }}
             onSubmit={(field, answer) => clarifyMissingField(field, answer, user.id)}
           />
 

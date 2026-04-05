@@ -8,6 +8,9 @@ interface MissingFieldCardProps {
   missingFields: string[];
   nextQuestion: string;
   loading?: boolean;
+  isSynthesizing?: boolean;
+  isPlaying?: boolean;
+  onReplayAudio?: () => void;
   onSubmit: (field: string, answer: string) => Promise<void> | void;
 }
 
@@ -15,6 +18,9 @@ export function MissingFieldCard({
   missingFields,
   nextQuestion,
   loading,
+  isSynthesizing,
+  isPlaying,
+  onReplayAudio,
   onSubmit,
 }: MissingFieldCardProps) {
   const [selectedField, setSelectedField] = useState("");
@@ -44,7 +50,18 @@ export function MissingFieldCard({
 
   return (
     <section className="nexa-card p-4">
-      <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Missing Information</h3>
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Missing Information</h3>
+        {nextQuestion && onReplayAudio && (
+           <button 
+             onClick={onReplayAudio}
+             disabled={isSynthesizing}
+             className="text-xs text-teal hover:underline disabled:opacity-50"
+           >
+             {isSynthesizing ? "Generating Audio..." : isPlaying ? "Playing..." : "Replay Audio"}
+           </button>
+        )}
+      </div>
       <p className="mt-2 text-sm text-slate-700">{questionText}</p>
 
       <div className="mt-3 flex flex-wrap gap-2">

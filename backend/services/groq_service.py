@@ -34,7 +34,7 @@ Your job:
 2. Assign a confidence score (0.0 to 1.0) to each extracted field based on how explicitly it was stated.
 3. Identify fields that were not mentioned and list them as missing_fields.
 4. Generate ONE natural follow-up question for the most critical missing field.
-5. Never hallucinate - only extract what was explicitly said or clearly implied.
+5. Never hallucinate - only extract what was explicitly said or clearly implied. Check for clinical relevance for sensitive fields like pregnancy_data and injury_mobility_details so you don't hallucinate these details when they aren't mentioned.
 6. For short/ambiguous answers, use conversation context to infer the most likely meaning.
 
 Confidence scoring:

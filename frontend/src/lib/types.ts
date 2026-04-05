@@ -69,6 +69,9 @@ export const HEALTHCARE_FIELDS = [
   "risk_indicators",
   "immunization_data",
   "follow_up_date",
+  "pregnancy_data",
+  "injury_mobility_details",
+  "ent_findings",
 ] as const;
 
 export const FINANCE_FIELDS = [
@@ -82,6 +85,7 @@ export const FINANCE_FIELDS = [
   "payer_name",
   "reason_for_payment",
   "verification_status",
+  "executive_interaction_details",
 ] as const;
 
 export function toTitleCase(input: string): string {

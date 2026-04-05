@@ -14,7 +14,7 @@ from uuid import uuid4
 
 import bcrypt
 from dotenv import dotenv_values, load_dotenv
-from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
@@ -646,3 +646,53 @@ async def stream_audio(file_id: str) -> Response:
 
     headers = {"Content-Disposition": f'inline; filename="{filename}"'}
     return Response(content=payload, media_type=content_type, headers=headers)
+
+
+class SynthesizeRequest(BaseModel):
+    text: str
+    language: str
+
+
+@app.post("/api/synthesize")
+async def synthesize(payload: SynthesizeRequest) -> Response:
+    if not payload.text.strip():
+        raise HTTPException(status_code=400, detail="Text is required.")
+    try:
+        audio_bytes = await sarvam_service.text_to_speech(payload.text, payload.language)
+        return Response(content=audio_bytes, media_type="audio/wav")
+    except SarvamServiceError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/twilio/webhook")
+async def twilio_webhook(request: Request) -> Response:
+    # Basic TwiML response to connect to a WebSocket
+    # For production, this URL should be your public ngrok/wss endpoint
+    host = request.headers.get("host", "localhost:8000")
+    ws_url = f"wss://{host}/api/twilio/stream"
+    
+    twiml = f"""<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+    <Say>Connecting to Nyxora agent, please wait.</Say>
+    <Connect>
+        <Stream url="{ws_url}" />
+    </Connect>
+</Response>"""
+    return Response(content=twiml, media_type="text/xml")
+
+
+@app.websocket("/api/twilio/stream")
+async def twilio_stream(websocket: WebSocket):
+    await websocket.accept()
+    logger.info("Twilio WebSocket connected")
+    try:
+        while True:
+            # Receive raw payload from Twilio
+            # Here we would normally accumulate the audio and stream it to Sarvam
+            data = await websocket.receive_text()
+            # print(f"Received data length: {len(data)}")
+    except WebSocketDisconnect:
+        logger.info("Twilio WebSocket disconnected")
+    except Exception as exc:
+        logger.error(f"WebSocket error: {exc}")
+

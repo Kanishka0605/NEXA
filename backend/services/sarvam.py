@@ -351,6 +351,53 @@ class SarvamService:
         except httpx.HTTPError as exc:
             raise SarvamServiceError(f"Sarvam translation failed: {exc}") from exc
 
+    async def text_to_speech(self, text: str, language_code: str = "en-IN") -> bytes:
+        if not text.strip():
+            return b""
+
+        if not self.api_key:
+            raise SarvamServiceError("SARVAM_API_KEY is missing.")
+
+        url = "https://api.sarvam.ai/text-to-speech"
+        headers = {
+            "api-subscription-key": self.api_key,
+            "Content-Type": "application/json",
+        }
+        
+        # Pick speaker based on language for better results
+        speaker = "meera"
+        if language_code == "hi-IN":
+            speaker = "meera"
+        elif language_code == "en-IN":
+            speaker = "aravind"
+        
+        payload = {
+            "inputs": [text[:500]], # Ensure it doesn't exceed lengths
+            "target_language_code": language_code,
+            "speaker": speaker,
+            "pitch": 0,
+            "pace": 1.0,
+            "loudness": 1.5,
+            "speech_sample_rate": 16000,
+            "enable_preprocessing": True,
+            "model": "bulbul:v1"
+        }
+
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                response = await client.post(url, headers=headers, json=payload)
+                response.raise_for_status()
+                body = response.json()
+                
+                audios = body.get("audios", [])
+                if not audios:
+                    raise SarvamServiceError("No audio returned from Sarvam TTS")
+                
+                import base64
+                return base64.b64decode(audios[0])
+        except httpx.HTTPError as exc:
+            raise SarvamServiceError(f"Sarvam TTS failed: {exc}") from exc
+
     @staticmethod
     def build_speaker_turns_from_entries(
         entries: List[Dict[str, Any]],

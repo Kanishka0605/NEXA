@@ -21,6 +21,9 @@ HEALTHCARE_SCHEMA_TEMPLATE: Dict[str, Any] = {
     "risk_indicators": {"value": [], "confidence": 0.0},
     "immunization_data": {"value": None, "confidence": 0.0},
     "follow_up_date": {"value": None, "confidence": 0.0},
+    "pregnancy_data": {"value": None, "confidence": 0.0},
+    "injury_mobility_details": {"value": None, "confidence": 0.0},
+    "ent_findings": {"value": None, "confidence": 0.0},
     "missing_fields": [],
     "next_question": "",
 }
@@ -36,6 +39,7 @@ FINANCE_SCHEMA_TEMPLATE: Dict[str, Any] = {
     "payer_name": {"value": None, "confidence": 0.0},
     "reason_for_payment": {"value": None, "confidence": 0.0},
     "verification_status": {"value": None, "confidence": 0.0},
+    "executive_interaction_details": {"value": None, "confidence": 0.0},
     "missing_fields": [],
     "next_question": "",
 }

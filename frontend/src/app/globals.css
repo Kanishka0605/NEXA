@@ -1,0 +1,68 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-page: #f4f6f9;
+  --bg-card: #ffffff;
+  --navy: #0f1923;
+  --teal: #1d9e75;
+  --teal-light: #e1f5ee;
+  --amber: #f59e0b;
+  --amber-light: #fef3c7;
+  --red: #e24b4a;
+  --red-light: #fef2f2;
+  --border: #e8ecf0;
+  --text-primary: #0f1923;
+  --text-secondary: #8898a8;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+}
+
+body {
+  font-family: "DM Sans", sans-serif;
+  color: var(--text-primary);
+  background:
+    radial-gradient(circle at 12% 10%, rgba(29, 158, 117, 0.1), transparent 30%),
+    radial-gradient(circle at 88% 0%, rgba(15, 25, 35, 0.08), transparent 32%),
+    linear-gradient(180deg, #f8fbff 0%, var(--bg-page) 100%);
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.nexa-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+}
+
+.text-mono {
+  font-family: "DM Mono", monospace;
+}
+
+.topbar {
+  background: var(--navy);
+  height: 56px;
+}
+
+.soft-grid {
+  background-image:
+    linear-gradient(rgba(15, 25, 35, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(15, 25, 35, 0.03) 1px, transparent 1px);
+  background-size: 24px 24px;
+}

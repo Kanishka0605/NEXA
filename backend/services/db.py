@@ -26,6 +26,7 @@ class MongoService:
     async def ensure_indexes(self) -> None:
         await self.db.sessions.create_index("session_id", unique=True)
         await self.db.sessions.create_index([("user_id", DESCENDING), ("created_at", DESCENDING)])
+        await self.db.profiles.create_index("email", unique=True)
         await self.db.subjects.create_index(
             [("user_id", DESCENDING), ("name", DESCENDING), ("domain", DESCENDING)],
             unique=True,

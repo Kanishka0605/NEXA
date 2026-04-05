@@ -1,17 +1,23 @@
 from __future__ import annotations
 
+import base64
 import csv
+import hashlib
+import hmac
 import io
+import json
 import logging
 import os
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 from uuid import uuid4
 
-from dotenv import load_dotenv
+import bcrypt
+from dotenv import dotenv_values, load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
+from pydantic import BaseModel, Field
 
 from models.schemas import (
     ClarifyRequest,
@@ -56,11 +62,22 @@ app.add_middleware(
 sarvam_service = SarvamService()
 groq_service = GroqService()
 logger = logging.getLogger("nexa.main")
+auth_signing_secret = ""
+
+
+class ProfileCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    email: str = Field(min_length=3, max_length=254)
+    role: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=8, max_length=256)
 
 
 @app.on_event("startup")
 async def startup_event() -> None:
+    global auth_signing_secret
+
     await mongo_service.ensure_indexes()
+    auth_signing_secret = _resolve_nextauth_secret()
 
 
 def _user_id_from_request(request: Request, fallback: str | None = None) -> str:
@@ -92,6 +109,88 @@ def _is_empty(value: Any) -> bool:
     if isinstance(value, (list, dict)) and not value:
         return True
     return False
+
+
+def _resolve_nextauth_secret() -> str:
+    secret = os.getenv("NEXTAUTH_SECRET", "").strip()
+    if secret:
+        return secret
+
+    env_paths = [
+        os.path.join(BASE_DIR, ".env"),
+        os.path.join(os.getcwd(), ".env"),
+        os.path.join(os.getcwd(), "backend", ".env"),
+    ]
+
+    seen: set[str] = set()
+    for env_path in env_paths:
+        normalized = os.path.normpath(env_path)
+        if normalized in seen:
+            continue
+        seen.add(normalized)
+
+        if not os.path.exists(normalized):
+            continue
+
+        file_secret = str(dotenv_values(normalized).get("NEXTAUTH_SECRET") or "").strip()
+        if file_secret:
+            return file_secret
+
+    logger.error(
+        "Auth secret resolution failed. BASE_DIR=%s cwd=%s checked_paths=%s",
+        BASE_DIR,
+        os.getcwd(),
+        [os.path.normpath(path) for path in env_paths],
+    )
+
+    return ""
+
+
+def _extract_email_from_bearer_token(request: Request) -> str:
+    authorization = request.headers.get("Authorization", "")
+    if not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Missing Bearer token.")
+
+    token = authorization.split(" ", 1)[1].strip()
+    if not token:
+        raise HTTPException(status_code=401, detail="Missing Bearer token.")
+
+    parts = token.split(".")
+    if len(parts) != 3:
+        raise HTTPException(status_code=401, detail="Invalid token format.")
+
+    header_segment, payload_segment, signature_segment = parts
+
+    signing_secret = auth_signing_secret or _resolve_nextauth_secret()
+    if not signing_secret:
+        raise HTTPException(status_code=500, detail="Server auth secret is not configured.")
+
+    signing_input = f"{header_segment}.{payload_segment}".encode("utf-8")
+    expected_signature = base64.urlsafe_b64encode(
+        hmac.new(signing_secret.encode("utf-8"), signing_input, hashlib.sha256).digest()
+    ).decode("utf-8").rstrip("=")
+
+    if not hmac.compare_digest(expected_signature, signature_segment):
+        raise HTTPException(status_code=401, detail="Invalid token signature.")
+
+    payload_segment += "=" * (-len(payload_segment) % 4)
+
+    try:
+        decoded_payload = base64.urlsafe_b64decode(payload_segment.encode("utf-8"))
+        payload = json.loads(decoded_payload.decode("utf-8"))
+    except Exception as exc:
+        raise HTTPException(status_code=401, detail="Invalid token payload.") from exc
+
+    exp = payload.get("exp")
+    if isinstance(exp, (int, float)):
+        if datetime.now(timezone.utc).timestamp() > float(exp):
+            raise HTTPException(status_code=401, detail="Token expired.")
+
+    email = payload.get("email") or payload.get("sub")
+    if not isinstance(email, str) or not email.strip():
+        raise HTTPException(status_code=401, detail="Token does not include an email.")
+
+    return email.strip().lower()
 
 
 def _normalize_extraction_for_report(
@@ -436,6 +535,70 @@ async def generate_report(payload: GenerateReportRequest) -> GenerateReportRespo
         report_json=report_json_payload if payload.output_format == "json" else None,
         report_csv=report_csv_payload if payload.output_format == "csv" else None,
     )
+
+
+@app.get("/api/profile")
+async def get_profile(request: Request) -> Dict[str, Any]:
+    email = _extract_email_from_bearer_token(request)
+
+    profile = await mongo_service.db.profiles.find_one(
+        {"email": email},
+        {
+            "_id": 0,
+            "name": 1,
+            "email": 1,
+            "role": 1,
+            "created_at": 1,
+        },
+    )
+
+    if not profile:
+        raise HTTPException(status_code=404, detail="Profile not found.")
+
+    created_at = profile.get("created_at")
+    if isinstance(created_at, datetime):
+        profile["created_at"] = created_at.isoformat()
+
+    return {
+        "name": profile.get("name", ""),
+        "email": profile.get("email", email),
+        "role": profile.get("role", ""),
+        "created_at": profile.get("created_at"),
+    }
+
+
+@app.post("/api/profile")
+async def create_profile(request: Request, payload: ProfileCreateRequest) -> Dict[str, str]:
+    token_email = _extract_email_from_bearer_token(request)
+    payload_email = payload.email.strip().lower()
+
+    if token_email != payload_email:
+        raise HTTPException(status_code=403, detail="Token email does not match profile email.")
+
+    now = datetime.now(timezone.utc)
+    password_hash = bcrypt.hashpw(payload.password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+
+    await mongo_service.db.profiles.update_one(
+        {"email": payload_email},
+        {
+            "$set": {
+                "name": payload.name.strip(),
+                "email": payload_email,
+                "role": payload.role.strip(),
+                "password_hash": password_hash,
+                "updated_at": now,
+            },
+            "$setOnInsert": {
+                "created_at": now,
+            },
+        },
+        upsert=True,
+    )
+
+    return {
+        "status": "created",
+        "email": payload_email,
+    }
 
 
 @app.get("/api/history", response_model=List[HistoryItem])

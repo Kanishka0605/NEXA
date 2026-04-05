@@ -149,9 +149,6 @@ export default function HomePage() {
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-600">
-            User: <span className="font-semibold">{user.name}</span>
-          </div>
           <div className="rounded-full bg-teal-light px-3 py-1 text-xs font-semibold text-teal">
             Completion {completionScore}%
           </div>
